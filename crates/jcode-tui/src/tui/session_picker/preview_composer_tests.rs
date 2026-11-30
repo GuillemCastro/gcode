@@ -121,7 +121,7 @@ fn preview_reserves_idle_status_composer_and_footer_without_losing_last_transcri
                 }
                 if height >= 8 {
                     assert_eq!(transcript.bottom(), area.bottom() - 3);
-                    let cell = &frame.buffer_mut()[(area.x, area.bottom() - 2)];
+                    let cell = &frame.buffer_mut()[(area.x, area.bottom() - 1)];
                     assert_eq!(cell.symbol(), "9");
                 }
             })

@@ -368,11 +368,12 @@ fn overscroll_line_row(state: &TestState, width: u16) -> String {
         .draw(|frame| crate::tui::ui::draw(frame, state))
         .expect("overscroll frame");
     let rows = buffer_rows(&terminal);
-    // The status line is pinned directly below the input, so it is the last
-    // non-blank row of the frame (rows below it are unused viewport).
+    // The status line is pinned directly above the input, so it is the
+    // second-to-last non-blank row of the frame (the input row is last).
     rows.iter()
         .rev()
-        .find(|row| !row.trim().is_empty())
+        .filter(|row| !row.trim().is_empty())
+        .nth(1)
         .cloned()
         .unwrap_or_default()
 }
@@ -482,7 +483,8 @@ fn overscroll_model_is_pink() {
     };
     let y = (0..buf.area.height)
         .rev()
-        .find(|&y| !row_at(y).trim().is_empty())
+        .filter(|&y| !row_at(y).trim().is_empty())
+        .nth(1)
         .expect("status line rendered");
     let row = row_at(y);
     let col = row

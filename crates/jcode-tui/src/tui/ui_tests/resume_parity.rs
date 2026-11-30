@@ -137,8 +137,10 @@ fn resumed_long_session_matches_live_transcript_and_numbered_composer() {
             .clamp(30, 52)
             .min(width.saturating_sub(12).max(1));
         let safe_width = width.saturating_sub(card_width + 2).min(width / 2);
-        for y in 0..height - 1 {
-            if y == live_status.y {
+        // The session-facts row sits directly above the composer and is
+        // checked by its own parity tests.
+        for y in 0..height {
+            if y == live_status.y || y == height - 2 {
                 continue;
             }
             for x in 0..safe_width {

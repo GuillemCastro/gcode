@@ -329,7 +329,7 @@ pub(super) fn input_prompt(app: &dyn TuiState) -> (&'static str, Color) {
     } else if app.active_skill().is_some() {
         ("» ", accent_color())
     } else {
-        ("> ", user_color())
+        ("❯ ", user_color())
     }
 }
 
@@ -1081,6 +1081,42 @@ pub(super) fn draw_notification(frame: &mut Frame, app: &dyn TuiState, area: Rec
 /// Draw the session status line, pinned directly below the input. Shows the
 /// directory, branch, git status, context usage, access method, provider, and
 /// model, compacting facts step by step as the terminal narrows.
+/// Session facts as a left-aligned breadcrumb followed by a thin rule that
+/// runs to the edge, so the row reads as the top edge of the composer. Shared
+/// by the live frame and the session picker preview so they stay identical.
+fn overscroll_status_line(
+    facts: &OverscrollFacts,
+    width: u16,
+    centered: bool,
+    label: &str,
+) -> Option<Line<'static>> {
+    use unicode_width::UnicodeWidthStr;
+    let label_width = label.width();
+    let budget = (width as usize).saturating_sub(label_width + 4);
+    let (facts_spans, _) = overscroll_fit_facts(facts, budget);
+    if facts_spans.is_empty() {
+        return None;
+    }
+    let mut spans = Vec::new();
+    if !label.is_empty() && width as usize > label_width {
+        spans.push(Span::styled(label.to_string(), Style::default().fg(dim_color())));
+    }
+    spans.extend(facts_spans);
+    if centered {
+        return Some(Line::from(spans).alignment(Alignment::Center));
+    }
+    let used: usize = spans.iter().map(|s| s.content.width()).sum();
+    let rule = (width as usize).saturating_sub(used + 1);
+    if rule > 0 {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(
+            "─".repeat(rule),
+            Style::default().fg(jcode_tui_style::theme::border_color()),
+        ));
+    }
+    Some(Line::from(spans))
+}
+
 pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area: Rect) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -1119,17 +1155,9 @@ pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area
             .map(str::to_string),
     };
 
-    let alignment = if app.centered_mode() {
-        Alignment::Center
-    } else {
-        Alignment::Right
-    };
-    let (spans, _) = overscroll_fit_facts(&facts, area.width as usize);
-    if spans.is_empty() {
-        return;
+    if let Some(line) = overscroll_status_line(&facts, area.width, app.centered_mode(), "") {
+        frame.render_widget(Paragraph::new(line), area);
     }
-    let line = Line::from(spans).alignment(alignment);
-    frame.render_widget(Paragraph::new(line), area);
 }
 
 /// Render only the supplied session facts. Unlike the live adapter this never
@@ -1183,12 +1211,7 @@ pub(crate) fn preview_overscroll_line_for_host(
     } else {
         ""
     };
-    let label_width = unicode_width::UnicodeWidthStr::width(label);
-    let mut spans = overscroll_fit_facts(&facts, (width as usize).saturating_sub(label_width)).0;
-    if !label.is_empty() && width as usize > label_width {
-        spans.insert(0, Span::styled(label, Style::default().fg(dim_color())));
-    }
-    Line::from(spans).alignment(Alignment::Right)
+    overscroll_status_line(&facts, width, false, label).unwrap_or_default()
 }
 
 /// Model name color on the overscroll status line.
@@ -1425,7 +1448,7 @@ fn overscroll_fit_facts(facts: &OverscrollFacts, max_width: usize) -> (Vec<Span<
         let mut out: Vec<Span<'static>> = Vec::new();
         for group in overscroll_fact_spans(facts, levels) {
             if !out.is_empty() {
-                out.push(Span::raw(" "));
+                out.push(Span::styled(" › ", Style::default().fg(dim_color())));
             }
             out.extend(group);
         }

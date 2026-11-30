@@ -2,7 +2,96 @@
 
 use super::*;
 
+/// Render a tool call as a framed card: the tool header sits in the top
+/// border and the body rows are enclosed by side borders. Special cards that
+/// already draw their own box (todo, memory, scheduled) and centered mode keep
+/// their unframed layout.
 pub(crate) fn render_tool_message(
+    msg: &DisplayMessage,
+    width: u16,
+    diff_mode: crate::config::DiffDisplayMode,
+) -> Vec<Line<'static>> {
+    const MIN_FRAME_WIDTH: u16 = 24;
+    let frameable = width >= MIN_FRAME_WIDTH
+        && !markdown::center_code_blocks()
+        && msg.tool_data.as_ref().is_some_and(|tc| {
+            tools_ui::canonical_tool_name(&tc.name) != "todo"
+                && !tools_ui::is_memory_store_tool(tc)
+                && !tools_ui::is_memory_recall_tool(tc)
+        })
+        && parse_scheduled_tool_message(msg).is_none();
+    if !frameable {
+        return render_tool_message_plain(msg, width, diff_mode);
+    }
+    let inner_width = width.saturating_sub(4);
+    let lines = render_tool_message_plain(msg, inner_width, diff_mode);
+    // Header-only calls (read, grep, ...) stay as compact one-line rows, and
+    // edits with an inline diff already draw their own diff box.
+    let has_own_box = msg.tool_data.as_ref().is_some_and(|tc| {
+        diff_mode.is_inline() && tools_ui::is_edit_tool_name(&tc.name)
+    });
+    if lines.len() <= 1 || has_own_box {
+        return render_tool_message_plain(msg, width, diff_mode);
+    }
+    frame_tool_card(lines, width as usize, tool_card_border_color(msg))
+}
+
+fn tool_card_border_color(msg: &DisplayMessage) -> Color {
+    if tools_ui::tool_output_looks_failed(&msg.content) {
+        blend_color(jcode_tui_style::theme::border_color(), error_color(), 0.6)
+    } else {
+        jcode_tui_style::theme::border_color()
+    }
+}
+
+fn frame_tool_card(
+    lines: Vec<Line<'static>>,
+    width: usize,
+    border: Color,
+) -> Vec<Line<'static>> {
+    if lines.is_empty() || width < 8 {
+        return lines;
+    }
+    let inner = width - 4;
+    let border_style = Style::default().fg(border);
+    let mut iter = lines.into_iter();
+    let mut out: Vec<Line<'static>> = Vec::new();
+
+    // Header: drop the two-space indent the plain row carries and embed it in
+    // the top border.
+    let mut header = iter.next().unwrap_or_default();
+    if let Some(first) = header.spans.first_mut()
+        && let Some(rest) = first.content.strip_prefix("  ")
+    {
+        first.content = rest.to_string().into();
+    }
+    let header = super::super::truncate_line_with_ellipsis_to_width(&header, inner);
+    let header_width = UnicodeWidthStr::width(super::super::line_plain_text(&header).as_str());
+    let mut top = vec![Span::styled("┌ ", border_style)];
+    top.extend(header.spans);
+    top.push(Span::styled(
+        format!(" {}┐", "─".repeat(inner.saturating_sub(header_width))),
+        border_style,
+    ));
+    out.push(Line::from(top));
+
+    for line in iter {
+        let line = super::super::truncate_line_with_ellipsis_to_width(&line, inner);
+        let used = UnicodeWidthStr::width(super::super::line_plain_text(&line).as_str());
+        let mut spans = vec![Span::styled("│ ", border_style)];
+        spans.extend(line.spans);
+        spans.push(Span::raw(" ".repeat(inner.saturating_sub(used))));
+        spans.push(Span::styled(" │", border_style));
+        out.push(Line::from(spans));
+    }
+    out.push(Line::from(Span::styled(
+        format!("└{}┘", "─".repeat(width - 2)),
+        border_style,
+    )));
+    out
+}
+
+fn render_tool_message_plain(
     msg: &DisplayMessage,
     width: u16,
     diff_mode: crate::config::DiffDisplayMode,
