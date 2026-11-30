@@ -70,10 +70,10 @@ fn frame_tool_card(
     }
     let header = super::super::truncate_line_with_ellipsis_to_width(&header, inner);
     let header_width = UnicodeWidthStr::width(super::super::line_plain_text(&header).as_str());
-    let mut top = vec![Span::styled("┌ ", border_style)];
+    let mut top = vec![Span::styled("╭ ", border_style)];
     top.extend(header.spans);
     top.push(Span::styled(
-        format!(" {}┐", "─".repeat(inner.saturating_sub(header_width))),
+        format!(" {}╮", "─".repeat(inner.saturating_sub(header_width))),
         border_style,
     ));
     out.push(Line::from(top));
@@ -88,7 +88,7 @@ fn frame_tool_card(
         out.push(Line::from(spans));
     }
     out.push(Line::from(Span::styled(
-        format!("└{}┘", "─".repeat(width - 2)),
+        format!("╰{}╯", "─".repeat(width - 2)),
         border_style,
     )));
     out

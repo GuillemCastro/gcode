@@ -84,7 +84,7 @@ pub(crate) fn truncate_line_for_copy_badge(line: &mut Line<'static>, max_content
             seen += unicode_width::UnicodeWidthChar::width(*ch).unwrap_or(0);
             keep
         })
-        .all(|ch| matches!(ch, '─' | '┐' | '┘' | '│' | ' '));
+        .all(|ch| matches!(ch, '─' | '╮' | '╯' | '│' | ' '));
     if tail_is_border {
         truncate_line_in_place_to_width(line, max_content_width);
         trim_line_trailing_spaces(line);
