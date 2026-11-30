@@ -3167,6 +3167,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     // Session status line (dir, branch, context, provider, model), always
     // pinned directly above the input line.
     let overscroll_height: u16 = 1;
+    // Closing `└───` rule under the input; centered mode has no frame.
+    let composer_bottom_height: u16 = if app.centered_mode() { 0 } else { 1 };
     let fixed_height = 1
         + queued_height
         + notification_height
@@ -3174,7 +3176,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         + inline_ui_gap_height
         + input_height
         + overscroll_height
-        + donut_height; // status + queued + swarm strip + notification + inline UI + gap + input + overscroll + donut
+        + composer_bottom_height
+        + donut_height; // status + queued + swarm strip + notification + inline UI + gap + input + overscroll + composer rule + donut
     let available_height = chat_area.height;
     let stable_fixed_height = fixed_height;
     let overflows = |prepared: &PreparedChatFrame| {
@@ -3336,7 +3339,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(overscroll_height), // 7 Session facts line (above input)
                 Constraint::Length(input_height),  // 8 Input
-                Constraint::Length(donut_height),  // 9 Donut animation
+                Constraint::Length(composer_bottom_height), // 9 Composer closing rule
+                Constraint::Length(donut_height),  // 10 Donut animation
             ]
         } else {
             vec![
@@ -3349,7 +3353,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(overscroll_height),    // 7 Session facts line (above input)
                 Constraint::Length(input_height),         // 8 Input
-                Constraint::Length(donut_height),         // 9 Donut animation
+                Constraint::Length(composer_bottom_height), // 9 Composer closing rule
+                Constraint::Length(donut_height),         // 10 Donut animation
             ]
         })
         .split(chat_area);
@@ -3601,8 +3606,12 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         input_ui::draw_overscroll_status(frame, app, chunks[7]);
     }
 
+    if composer_bottom_height > 0 {
+        input_ui::draw_composer_bottom_rule(frame, chunks[9]);
+    }
+
     if donut_height > 0 {
-        animations::draw_idle_animation(frame, app, chunks[9]);
+        animations::draw_idle_animation(frame, app, chunks[10]);
     }
     let chrome_elapsed = chrome_start.elapsed();
 

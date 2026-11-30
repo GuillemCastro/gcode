@@ -23,7 +23,10 @@ pub(crate) fn render_tool_message(
     if !frameable {
         return render_tool_message_plain(msg, width, diff_mode);
     }
-    let inner_width = width.saturating_sub(4);
+    // The transcript wraps rows at `width - 1`; a full-width frame would spill
+    // its right border onto a second row.
+    let card_width = width - 1;
+    let inner_width = card_width.saturating_sub(4);
     let lines = render_tool_message_plain(msg, inner_width, diff_mode);
     // Header-only calls (read, grep, ...) stay as compact one-line rows, and
     // edits with an inline diff already draw their own diff box.
@@ -33,7 +36,7 @@ pub(crate) fn render_tool_message(
     if lines.len() <= 1 || has_own_box {
         return render_tool_message_plain(msg, width, diff_mode);
     }
-    frame_tool_card(lines, width as usize, tool_card_border_color(msg))
+    frame_tool_card(lines, card_width as usize, tool_card_border_color(msg))
 }
 
 fn tool_card_border_color(msg: &DisplayMessage) -> Color {

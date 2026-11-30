@@ -71,6 +71,25 @@ pub(crate) fn truncate_line_for_copy_badge(line: &mut Line<'static>, max_content
         trim_line_trailing_spaces(line);
         return;
     }
+    // A framed tool card's top row ends in rule glyphs and a corner. Cutting
+    // those loses nothing, so let the badge sit in the border without an
+    // ellipsis.
+    let mut seen = 0usize;
+    let tail_is_border = line
+        .spans
+        .iter()
+        .flat_map(|span| span.content.chars())
+        .skip_while(|ch| {
+            let keep = seen < max_content_width;
+            seen += unicode_width::UnicodeWidthChar::width(*ch).unwrap_or(0);
+            keep
+        })
+        .all(|ch| matches!(ch, '─' | '┐' | '┘' | '│' | ' '));
+    if tail_is_border {
+        truncate_line_in_place_to_width(line, max_content_width);
+        trim_line_trailing_spaces(line);
+        return;
+    }
     truncate_line_in_place_to_width(line, max_content_width.saturating_sub(1));
     trim_line_trailing_spaces(line);
     line.spans

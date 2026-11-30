@@ -1097,7 +1097,13 @@ fn overscroll_status_line(
     if facts_spans.is_empty() {
         return None;
     }
+    let border = Style::default().fg(jcode_tui_style::theme::border_color());
     let mut spans = Vec::new();
+    if !centered {
+        // Top-left corner of the composer frame; closed by the `└` rule below
+        // the input (`draw_composer_bottom_rule`).
+        spans.push(Span::styled("┌ ", border));
+    }
     if !label.is_empty() && width as usize > label_width {
         spans.push(Span::styled(label.to_string(), Style::default().fg(dim_color())));
     }
@@ -1109,12 +1115,24 @@ fn overscroll_status_line(
     let rule = (width as usize).saturating_sub(used + 1);
     if rule > 0 {
         spans.push(Span::raw(" "));
-        spans.push(Span::styled(
-            "─".repeat(rule),
-            Style::default().fg(jcode_tui_style::theme::border_color()),
-        ));
+        spans.push(Span::styled("─".repeat(rule), border));
     }
     Some(Line::from(spans))
+}
+
+/// Closing edge of the composer frame: `└` followed by a rule to the edge.
+pub(super) fn draw_composer_bottom_rule(frame: &mut Frame, area: Rect) {
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+    let rule = format!("└{}", "─".repeat(area.width as usize - 1));
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            rule,
+            Style::default().fg(jcode_tui_style::theme::border_color()),
+        ))),
+        area,
+    );
 }
 
 pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area: Rect) {
