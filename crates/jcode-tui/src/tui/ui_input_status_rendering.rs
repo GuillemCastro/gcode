@@ -398,7 +398,7 @@ pub(in super::super) fn draw_input(
     let has_suggestions = command_suggestions_active(app, &app.command_suggestions());
 
     let (prompt_char, caret_color) = input_prompt(app);
-    let num_str = format!("{}", next_prompt);
+    let num_str = String::new();
     let prompt_len = input_prompt_len(app, next_prompt);
     let reserved_width = send_mode_reserved_width(app);
     let line_width = (area.width as usize).saturating_sub(prompt_len + reserved_width);

@@ -317,25 +317,31 @@ pub(super) fn send_mode_reserved_width(app: &dyn TuiState) -> usize {
     if icon.is_empty() { 0 } else { icon.len() + 1 }
 }
 
+/// Composer prompt: omp-style `╰─ ` connector that hangs off the session
+/// facts row above the input; its color carries the composer mode.
+const COMPOSER_PROMPT: &str = "╰─ ";
+
 pub(super) fn input_prompt(app: &dyn TuiState) -> (&'static str, Color) {
     if app.login_input_hint().is_some() {
         return (" login> ", accent_color());
     }
     let mode = composer_mode(app.input(), app.is_remote_mode());
     if mode.is_shell() {
-        ("$ ", shell_mode_color())
+        (COMPOSER_PROMPT, shell_mode_color())
     } else if app.is_processing() {
-        ("… ", queued_color())
+        (COMPOSER_PROMPT, queued_color())
     } else if app.active_skill().is_some() {
-        ("» ", accent_color())
+        (COMPOSER_PROMPT, accent_color())
     } else {
-        ("❯ ", user_color())
+        (COMPOSER_PROMPT, user_color())
     }
 }
 
-pub(crate) fn input_prompt_len(app: &dyn TuiState, next_prompt: usize) -> usize {
+/// Width of the composer prompt. The next prompt number is not drawn in the
+/// composer, so it no longer contributes.
+pub(crate) fn input_prompt_len(app: &dyn TuiState, _next_prompt: usize) -> usize {
     let (prompt_char, _) = input_prompt(app);
-    next_prompt.to_string().chars().count() + prompt_char.chars().count()
+    prompt_char.chars().count()
 }
 
 pub(crate) fn next_input_prompt_number(app: &dyn TuiState) -> usize {
@@ -356,7 +362,7 @@ pub(super) fn wrapped_input_line_count(
         return 1;
     }
 
-    let num_str = next_prompt.to_string();
+    let num_str = String::new();
     let (prompt_char, caret_color) = input_prompt(app);
     let preview = app.voice_composer_preview();
     let (lines, _, _) = wrap_input_text_with_ghost(
@@ -1078,51 +1084,12 @@ pub(super) fn draw_notification(frame: &mut Frame, app: &dyn TuiState, area: Rec
     frame.render_widget(Paragraph::new(notification_lines(app, area.width)), area);
 }
 
-/// Narrowest terminal that still gets the framed composer.
-const COMPOSER_FRAME_MIN_WIDTH: u16 = 24;
-/// Cells the side rails (`│ ` and ` │`) take from the composer's width.
-pub(super) const COMPOSER_FRAME_INSET: u16 = 4;
-
-/// The composer is a boxed region except in centered mode and on very narrow
-/// terminals, where chrome must not eat the input width.
-pub(super) fn composer_framed(centered: bool, width: u16) -> bool {
-    !centered && width >= COMPOSER_FRAME_MIN_WIDTH
-}
-
-/// Frame rectangle for a composer row: one column in from each edge so the box
-/// shares its edges with the tool cards.
-pub(super) fn composer_frame_area(area: Rect) -> Rect {
-    Rect::new(area.x + 1, area.y, area.width.saturating_sub(2), area.height)
-}
-
-/// Area the input text occupies inside the composer frame.
-pub(super) fn composer_inner_area(area: Rect) -> Rect {
-    Rect::new(
-        area.x + COMPOSER_FRAME_INSET / 2,
-        area.y,
-        area.width.saturating_sub(COMPOSER_FRAME_INSET),
-        area.height,
-    )
-}
-
-/// Left and right rails of the composer frame for every input row.
-pub(super) fn draw_composer_rails(frame: &mut Frame, area: Rect) {
-    if area.height == 0 || area.width < 2 {
-        return;
-    }
-    let style = Style::default().fg(jcode_tui_style::theme::border_color());
-    let left = Paragraph::new(vec![Line::from(Span::styled("│", style)); area.height as usize]);
-    frame.render_widget(left, Rect::new(area.x, area.y, 1, area.height));
-    let right = Paragraph::new(vec![Line::from(Span::styled("│", style)); area.height as usize]);
-    frame.render_widget(
-        right,
-        Rect::new(area.x + area.width - 1, area.y, 1, area.height),
-    );
-}
-
-/// Session facts as a left-aligned breadcrumb inside the top edge of the
-/// composer frame (`╭ facts ────╮`). Shared by the live frame and the session
-/// picker preview so they stay identical.
+/// Draw the session status line, pinned directly below the input. Shows the
+/// directory, branch, git status, context usage, access method, provider, and
+/// model, compacting facts step by step as the terminal narrows.
+/// Session facts as a left-aligned breadcrumb followed by a thin rule that
+/// runs to the edge, so the row reads as the top edge of the composer. Shared
+/// by the live frame and the session picker preview so they stay identical.
 fn overscroll_status_line(
     facts: &OverscrollFacts,
     width: u16,
@@ -1130,23 +1097,13 @@ fn overscroll_status_line(
     label: &str,
 ) -> Option<Line<'static>> {
     use unicode_width::UnicodeWidthStr;
-    let framed = composer_framed(centered, width);
-    let border = Style::default().fg(jcode_tui_style::theme::border_color());
     let label_width = label.width();
     let budget = (width as usize).saturating_sub(label_width + 4);
     let (facts_spans, _) = overscroll_fit_facts(facts, budget);
     if facts_spans.is_empty() {
-        return framed.then(|| {
-            Line::from(Span::styled(
-                format!("╭{}╮", "─".repeat(width as usize - 2)),
-                border,
-            ))
-        });
+        return None;
     }
     let mut spans = Vec::new();
-    if framed {
-        spans.push(Span::styled("╭ ", border));
-    }
     if !label.is_empty() && width as usize > label_width {
         spans.push(Span::styled(label.to_string(), Style::default().fg(dim_color())));
     }
@@ -1155,31 +1112,15 @@ fn overscroll_status_line(
         return Some(Line::from(spans).alignment(Alignment::Center));
     }
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
-    let tail = usize::from(framed);
-    let rule = (width as usize).saturating_sub(used + 1 + tail);
+    let rule = (width as usize).saturating_sub(used + 1);
     if rule > 0 {
         spans.push(Span::raw(" "));
-        spans.push(Span::styled("─".repeat(rule), border));
-    }
-    if framed {
-        spans.push(Span::styled("╮", border));
+        spans.push(Span::styled(
+            "─".repeat(rule),
+            Style::default().fg(jcode_tui_style::theme::border_color()),
+        ));
     }
     Some(Line::from(spans))
-}
-
-/// Closing edge of the composer frame: `╰────╯`.
-pub(super) fn draw_composer_bottom_rule(frame: &mut Frame, area: Rect) {
-    if area.height == 0 || area.width < 2 {
-        return;
-    }
-    let rule = format!("╰{}╯", "─".repeat(area.width as usize - 2));
-    frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            rule,
-            Style::default().fg(jcode_tui_style::theme::border_color()),
-        ))),
-        area,
-    );
 }
 
 pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area: Rect) {

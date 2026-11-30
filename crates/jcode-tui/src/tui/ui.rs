@@ -3092,16 +3092,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
 
     // Calculate input height based on the same wrapping logic used for rendering
     // (max 10 lines visible, scrolls if more).
-    // The frame lines up with the tool cards: one column in from each edge.
-    let composer_frame_width = chat_area.width.saturating_sub(2);
-    let composer_framed = input_ui::composer_framed(app.centered_mode(), composer_frame_width);
-    let composer_text_width = if composer_framed {
-        composer_frame_width.saturating_sub(input_ui::COMPOSER_FRAME_INSET)
-    } else {
-        chat_area.width
-    };
     let base_input_height =
-        input_ui::wrapped_input_line_count(app, composer_text_width, next_prompt).min(10) as u16;
+        input_ui::wrapped_input_line_count(app, chat_area.width, next_prompt).min(10) as u16;
     // Add 1 line for command suggestions, shell mode hints, or the Ctrl+Enter hint.
     let hint_line_height = input_ui::input_hint_line_height(app);
     let inline_block_height: u16 = inline_ui_height(app);
@@ -3175,9 +3167,6 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     // Session status line (dir, branch, context, provider, model), always
     // pinned directly above the input line.
     let overscroll_height: u16 = 1;
-    // Closing `╰───╯` rule under the input; unframed in centered mode and on
-    // very narrow terminals.
-    let composer_bottom_height: u16 = u16::from(composer_framed);
     let fixed_height = 1
         + queued_height
         + notification_height
@@ -3185,8 +3174,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         + inline_ui_gap_height
         + input_height
         + overscroll_height
-        + composer_bottom_height
-        + donut_height; // status + queued + swarm strip + notification + inline UI + gap + input + overscroll + composer rule + donut
+        + donut_height; // status + queued + swarm strip + notification + inline UI + gap + input + overscroll + donut
     let available_height = chat_area.height;
     let stable_fixed_height = fixed_height;
     let overflows = |prepared: &PreparedChatFrame| {
@@ -3348,8 +3336,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(overscroll_height), // 7 Session facts line (above input)
                 Constraint::Length(input_height),  // 8 Input
-                Constraint::Length(composer_bottom_height), // 9 Composer closing rule
-                Constraint::Length(donut_height),  // 10 Donut animation
+                Constraint::Length(donut_height),  // 9 Donut animation
             ]
         } else {
             vec![
@@ -3362,8 +3349,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
                 Constraint::Length(overscroll_height),    // 7 Session facts line (above input)
                 Constraint::Length(input_height),         // 8 Input
-                Constraint::Length(composer_bottom_height), // 9 Composer closing rule
-                Constraint::Length(donut_height),         // 10 Donut animation
+                Constraint::Length(donut_height),         // 9 Donut animation
             ]
         })
         .split(chat_area);
@@ -3458,19 +3444,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         capture.layout.messages_area = Some(messages_area.into());
         capture.layout.diagram_area = diagram_area.map(|r| r.into());
     }
-    let composer_frame = |row: Rect| {
-        if composer_framed {
-            input_ui::composer_frame_area(row)
-        } else {
-            row
-        }
-    };
-    let composer_inner = if composer_framed {
-        input_ui::composer_inner_area(composer_frame(chunks[8]))
-    } else {
-        chunks[8]
-    };
-    record_layout_snapshot(messages_area, diagram_area, diff_pane_area, Some(composer_inner));
+    record_layout_snapshot(messages_area, diagram_area, diff_pane_area, Some(chunks[8]));
 
     let mut chat_scrollbar: Option<NativeScrollbar> = None;
     let margins = if onboarding_welcome {
@@ -3615,27 +3589,20 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         frame.render_widget(Paragraph::new(blocker_lines), chunks[6]);
     }
 
-    if composer_framed {
-        input_ui::draw_composer_rails(frame, composer_frame(chunks[8]));
-    }
     let _input_cursor = input_ui::draw_input(
         frame,
         app,
-        composer_inner,
+        chunks[8],
         user_count + pending_count + 1,
         &mut debug_capture,
     );
 
     if overscroll_height > 0 {
-        input_ui::draw_overscroll_status(frame, app, composer_frame(chunks[7]));
-    }
-
-    if composer_bottom_height > 0 {
-        input_ui::draw_composer_bottom_rule(frame, composer_frame(chunks[9]));
+        input_ui::draw_overscroll_status(frame, app, chunks[7]);
     }
 
     if donut_height > 0 {
-        animations::draw_idle_animation(frame, app, chunks[10]);
+        animations::draw_idle_animation(frame, app, chunks[9]);
     }
     let chrome_elapsed = chrome_start.elapsed();
 

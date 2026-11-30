@@ -2,10 +2,11 @@
 
 use super::*;
 
-/// Render a tool call as a framed card: the tool header sits in the top
-/// border and the body rows are enclosed by side borders. Special cards that
-/// already draw their own box (todo, memory, scheduled) and centered mode keep
-/// their unframed layout.
+/// Render shell commands as an omp-style card: a rounded box with the command
+/// header inside, an `Output` divider, and the output rows, on a tinted
+/// background. Other tools keep compact rows with a `╰─` output tree, like omp.
+/// Special cards that already draw their own box (todo, memory, scheduled) and
+/// centered mode keep their unframed layout.
 pub(crate) fn render_tool_message(
     msg: &DisplayMessage,
     width: u16,
@@ -14,11 +15,10 @@ pub(crate) fn render_tool_message(
     const MIN_FRAME_WIDTH: u16 = 24;
     let frameable = width >= MIN_FRAME_WIDTH
         && !markdown::center_code_blocks()
-        && msg.tool_data.as_ref().is_some_and(|tc| {
-            tools_ui::canonical_tool_name(&tc.name) != "todo"
-                && !tools_ui::is_memory_store_tool(tc)
-                && !tools_ui::is_memory_recall_tool(tc)
-        })
+        && msg
+            .tool_data
+            .as_ref()
+            .is_some_and(|tc| tools_ui::canonical_tool_name(&tc.name) == "bash")
         && parse_scheduled_tool_message(msg).is_none();
     if !frameable {
         return render_tool_message_plain(msg, width, diff_mode);
@@ -28,64 +28,66 @@ pub(crate) fn render_tool_message(
     let card_width = width - 1;
     let inner_width = card_width.saturating_sub(4);
     let lines = render_tool_message_plain(msg, inner_width, diff_mode);
-    // Header-only calls (read, grep, ...) stay as compact one-line rows, and
-    // edits with an inline diff already draw their own diff box.
-    let has_own_box = msg.tool_data.as_ref().is_some_and(|tc| {
-        diff_mode.is_inline() && tools_ui::is_edit_tool_name(&tc.name)
-    });
-    if lines.len() <= 1 || has_own_box {
+    // A call without output stays a compact one-line row.
+    if lines.len() <= 1 {
         return render_tool_message_plain(msg, width, diff_mode);
     }
-    frame_tool_card(lines, card_width as usize, tool_card_border_color(msg))
+    let failed = tools_ui::tool_output_looks_failed(&msg.content);
+    frame_tool_card(lines, card_width as usize, failed)
 }
 
-fn tool_card_border_color(msg: &DisplayMessage) -> Color {
-    if tools_ui::tool_output_looks_failed(&msg.content) {
-        blend_color(jcode_tui_style::theme::border_color(), error_color(), 0.6)
-    } else {
-        jcode_tui_style::theme::border_color()
-    }
-}
-
-fn frame_tool_card(
-    lines: Vec<Line<'static>>,
-    width: usize,
-    border: Color,
-) -> Vec<Line<'static>> {
-    if lines.is_empty() || width < 8 {
+fn frame_tool_card(lines: Vec<Line<'static>>, width: usize, failed: bool) -> Vec<Line<'static>> {
+    if lines.len() < 2 || width < 14 {
         return lines;
     }
+    let (border, bg) = if failed {
+        let error = error_color();
+        (error, blend_color(jcode_tui_style::theme::user_bg(), error, 0.14))
+    } else {
+        (
+            jcode_tui_style::theme::border_color(),
+            jcode_tui_style::theme::user_bg(),
+        )
+    };
     let inner = width - 4;
-    let border_style = Style::default().fg(border);
-    let mut iter = lines.into_iter();
+    let border_style = Style::default().fg(border).bg(bg);
+    let fill = Style::default().bg(bg);
     let mut out: Vec<Line<'static>> = Vec::new();
 
-    // Header: drop the two-space indent the plain row carries and embed it in
-    // the top border.
-    let mut header = iter.next().unwrap_or_default();
-    if let Some(first) = header.spans.first_mut()
-        && let Some(rest) = first.content.strip_prefix("  ")
-    {
-        first.content = rest.to_string().into();
-    }
-    let header = super::super::truncate_line_with_ellipsis_to_width(&header, inner);
-    let header_width = UnicodeWidthStr::width(super::super::line_plain_text(&header).as_str());
-    let mut top = vec![Span::styled("╭ ", border_style)];
-    top.extend(header.spans);
-    top.push(Span::styled(
-        format!(" {}╮", "─".repeat(inner.saturating_sub(header_width))),
+    out.push(Line::from(Span::styled(
+        format!("╭{}╮", "─".repeat(width - 2)),
         border_style,
-    ));
-    out.push(Line::from(top));
+    )));
 
-    for line in iter {
+    for (index, line) in lines.into_iter().enumerate() {
+        // Header and body rows carry a two-space indent for the unframed
+        // layout; the box padding replaces it.
+        let mut line = line;
+        if let Some(first) = line.spans.first_mut()
+            && let Some(rest) = first.content.strip_prefix("  ")
+        {
+            first.content = rest.to_string().into();
+        }
         let line = super::super::truncate_line_with_ellipsis_to_width(&line, inner);
         let used = UnicodeWidthStr::width(super::super::line_plain_text(&line).as_str());
         let mut spans = vec![Span::styled("│ ", border_style)];
-        spans.extend(line.spans);
-        spans.push(Span::raw(" ".repeat(inner.saturating_sub(used))));
+        spans.extend(line.spans.into_iter().map(|mut span| {
+            span.style = span.style.bg(bg);
+            span
+        }));
+        spans.push(Span::styled(" ".repeat(inner.saturating_sub(used)), fill));
         spans.push(Span::styled(" │", border_style));
         out.push(Line::from(spans));
+        if index == 0 {
+            // `├─── Output ───┤` separates the command from its output.
+            let label = " Output ";
+            let rule = width.saturating_sub(2 + 3 + label.len());
+            out.push(Line::from(vec![
+                Span::styled("├───", border_style),
+                Span::styled(label, Style::default().fg(dim_color()).bg(bg)),
+                Span::styled(format!("{}┤", "─".repeat(rule)), border_style),
+            ]));
+        }
     }
     out.push(Line::from(Span::styled(
         format!("╰{}╯", "─".repeat(width - 2)),
