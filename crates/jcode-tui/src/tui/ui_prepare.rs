@@ -199,7 +199,10 @@ fn push_user_prompt_lines(
     content: &str,
     align: ratatui::layout::Alignment,
 ) {
-    let prefix_width = unicode_width::UnicodeWidthStr::width(prompt_num.to_string().as_str())
+    // Inner left padding keeps the text off the edge of the background block.
+    const INNER_PAD: &str = "  ";
+    let prefix_width = unicode_width::UnicodeWidthStr::width(INNER_PAD)
+        + unicode_width::UnicodeWidthStr::width(prompt_num.to_string().as_str())
         + unicode_width::UnicodeWidthStr::width("› ");
     // Callers supply already projected user-facing content.
     let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
@@ -234,6 +237,7 @@ fn push_user_prompt_lines(
 
         let prefix_spans = if is_first_line {
             vec![
+                Span::styled(INNER_PAD, user_prompt_accent_style()),
                 Span::styled(
                     format!("{}", prompt_num),
                     user_prompt_number_style(num_color),
@@ -2521,7 +2525,11 @@ fn wrap_lines_with_map(
                 .spans
                 .first()
                 .is_some_and(|span| span.style.bg == Some(user_bg()));
-        let wrap_width = if is_user_row { user_width } else { full_width };
+        let wrap_width = if is_user_row {
+            user_width.saturating_sub(2).max(1)
+        } else {
+            full_width
+        };
         let new_lines = markdown::wrap_line(line, wrap_width);
         let count = new_lines.len();
         let first_copy_offset = line_copy_offsets.get(orig_idx).copied().unwrap_or(0);
