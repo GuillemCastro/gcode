@@ -203,6 +203,25 @@ fn push_user_prompt_lines(
         + unicode_width::UnicodeWidthStr::width("› ");
     // Callers supply already projected user-facing content.
     let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+    // One blank row of prompt background above and below the text so it can
+    // breathe. Display-only: it maps to an empty raw line.
+    // Pad rows add no raw text: they point at the neighbouring raw line with an
+    // empty column range so copy and selection never see them.
+    let push_pad = |lines: &mut Vec<Line<'static>>,
+                    line_raw_overrides: &mut Vec<Option<WrappedLineMap>>,
+                    line_copy_offsets: &mut Vec<usize>,
+                    raw_line: usize,
+                    col: usize| {
+        lines.push(Line::from(Span::styled(" ", user_prompt_text_style())).alignment(align));
+        line_raw_overrides.push(Some(WrappedLineMap {
+            raw_line,
+            start_col: col,
+            end_col: col,
+        }));
+        line_copy_offsets.push(0);
+    };
+    let top_raw = raw_plain_lines.len();
+    push_pad(lines, line_raw_overrides, line_copy_offsets, top_raw, 0);
     for (line_idx, content_line) in normalized.split('\n').enumerate() {
         let raw_line = raw_plain_lines.len();
         raw_plain_lines.push(content_line.to_string());
@@ -240,6 +259,12 @@ fn push_user_prompt_lines(
         }));
         line_copy_offsets.push(prefix_width);
     }
+    let last_raw = raw_plain_lines.len().saturating_sub(1);
+    let last_col = raw_plain_lines
+        .last()
+        .map(|text| unicode_width::UnicodeWidthStr::width(text.as_str()))
+        .unwrap_or(0);
+    push_pad(lines, line_raw_overrides, line_copy_offsets, last_raw, last_col);
 }
 
 fn empty_prepared_messages() -> PreparedMessages {
@@ -2489,7 +2514,14 @@ fn wrap_lines_with_map(
             };
         raw_to_wrapped.push(wrapped_idx);
         let is_user_line = user_line_mask.get(orig_idx).copied().unwrap_or(false);
-        let wrap_width = if is_user_line { user_width } else { full_width };
+        // Continuation and vertical-padding rows of a prompt carry the prompt
+        // background but are not prompt starts.
+        let is_user_row = is_user_line
+            || line
+                .spans
+                .first()
+                .is_some_and(|span| span.style.bg == Some(user_bg()));
+        let wrap_width = if is_user_row { user_width } else { full_width };
         let new_lines = markdown::wrap_line(line, wrap_width);
         let count = new_lines.len();
         let first_copy_offset = line_copy_offsets.get(orig_idx).copied().unwrap_or(0);
@@ -2537,7 +2569,7 @@ fn wrap_lines_with_map(
         // Extend the user prompt background to a uniform right edge instead of
         // hugging each row's text. Done after the copy maps above so the
         // padding never counts as source text.
-        let new_lines = if is_user_line {
+        let new_lines = if is_user_row {
             new_lines
                 .into_iter()
                 .map(|mut row| pad_user_row_background(&mut row, user_width))
