@@ -2432,6 +2432,19 @@ fn shrink_wrapped_lines(wrapped_lines: &mut Vec<Line<'static>>) {
     clippy::too_many_arguments,
     reason = "Wrapped-line preparation carries explicit render state to avoid hidden coupling"
 )]
+fn pad_user_row_background(row: &mut Line<'static>, target_width: usize) -> Line<'static> {
+    let used = row.width();
+    let mut out = std::mem::take(row);
+    if used < target_width && out.alignment.is_none_or(|a| a == ratatui::layout::Alignment::Left)
+    {
+        out.spans.push(Span::styled(
+            " ".repeat(target_width - used),
+            user_prompt_text_style(),
+        ));
+    }
+    out
+}
+
 fn wrap_lines_with_map(
     lines: Vec<Line<'static>>,
     seeded_raw_plain_lines: &[String],
@@ -2521,6 +2534,17 @@ fn wrap_lines_with_map(
             }
         }
 
+        // Extend the user prompt background to a uniform right edge instead of
+        // hugging each row's text. Done after the copy maps above so the
+        // padding never counts as source text.
+        let new_lines = if is_user_line {
+            new_lines
+                .into_iter()
+                .map(|mut row| pad_user_row_background(&mut row, user_width))
+                .collect()
+        } else {
+            new_lines
+        };
         wrapped_lines.extend(new_lines);
         wrapped_idx += count;
     }

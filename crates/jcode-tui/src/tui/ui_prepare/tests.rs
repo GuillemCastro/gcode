@@ -162,7 +162,12 @@ fn wrapped_copy_rows_match_visible_content_at_reported_widths() {
                 map.start_col,
                 map.end_col,
             );
-            assert_eq!(copied, visible, "row {row}, map {map:?}, offset {offset}");
+            // User rows carry trailing background padding that is not source text.
+            assert_eq!(
+                copied.trim_end(),
+                visible.trim_end(),
+                "row {row}, map {map:?}, offset {offset}"
+            );
         }
     }
 
