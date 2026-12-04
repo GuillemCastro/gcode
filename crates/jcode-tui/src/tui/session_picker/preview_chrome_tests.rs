@@ -56,7 +56,7 @@ fn chrome_matches_shared_idle_composer_and_overscroll_buffers() {
             .draw(|frame| {
                 crate::tui::ui::input_ui::draw_preview_input(
                     frame,
-                    Rect::new(0, 10, width, 1),
+                    Rect::new(0, 11, width, 1),
                     next_prompt_number(&session, None),
                 );
                 frame.render_widget(
@@ -64,7 +64,7 @@ fn chrome_matches_shared_idle_composer_and_overscroll_buffers() {
                         &selected_info(&session, None),
                         width,
                     )),
-                    Rect::new(0, 11, width, 1),
+                    Rect::new(0, 10, width, 1),
                 );
             })
             .unwrap();
@@ -88,7 +88,7 @@ fn cloud_preview_overscroll_shows_selected_host_without_live_telemetry() {
             })
             .unwrap();
         let footer: String = (0..width)
-            .map(|x| terminal.backend().buffer()[(x, 11)].symbol())
+            .map(|x| terminal.backend().buffer()[(x, 10)].symbol())
             .collect();
         if width == 100 {
             assert!(footer.contains("☁ dev-cloud:"), "{footer}");
@@ -104,7 +104,7 @@ fn cloud_preview_overscroll_shows_selected_host_without_live_telemetry() {
         })
         .unwrap();
     let footer: String = (0..100)
-        .map(|x| terminal.backend().buffer()[(x, 11)].symbol())
+        .map(|x| terminal.backend().buffer()[(x, 10)].symbol())
         .collect();
     assert!(
         !footer.contains('☁'),

@@ -3165,7 +3165,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     let notification_height =
         input_ui::notification_height(app, chat_area.width).min(chat_area.height.saturating_sub(4));
     // Session status line (dir, branch, context, provider, model), always
-    // pinned directly below the input line.
+    // pinned directly above the input line.
     let overscroll_height: u16 = 1;
     let fixed_height = 1
         + queued_height
@@ -3334,8 +3334,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(notification_height), // 4 Notification line
                 Constraint::Length(inline_block_height), // 5 Inline UI
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
-                Constraint::Length(input_height),  // 7 Input
-                Constraint::Length(overscroll_height), // 8 Overscroll status line
+                Constraint::Length(overscroll_height), // 7 Session facts line (above input)
+                Constraint::Length(input_height),  // 8 Input
                 Constraint::Length(donut_height),  // 9 Donut animation
             ]
         } else {
@@ -3347,8 +3347,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
                 Constraint::Length(notification_height),  // 4 Notification line
                 Constraint::Length(inline_block_height),  // 5 Inline UI
                 Constraint::Length(inline_ui_gap_height), // 6 Inline UI/input spacing
-                Constraint::Length(input_height),         // 7 Input
-                Constraint::Length(overscroll_height),    // 8 Overscroll status line
+                Constraint::Length(overscroll_height),    // 7 Session facts line (above input)
+                Constraint::Length(input_height),         // 8 Input
                 Constraint::Length(donut_height),         // 9 Donut animation
             ]
         })
@@ -3364,7 +3364,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
             capture.layout.queued_area = Some(chunks[1].into());
         }
         capture.layout.status_area = Some(chunks[3].into());
-        capture.layout.input_area = Some(chunks[7].into());
+        capture.layout.input_area = Some(chunks[8].into());
         capture.layout.input_lines_raw = app.input().lines().count().max(1);
         capture.layout.input_lines_wrapped = base_input_height as usize;
 
@@ -3444,7 +3444,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         capture.layout.messages_area = Some(messages_area.into());
         capture.layout.diagram_area = diagram_area.map(|r| r.into());
     }
-    record_layout_snapshot(messages_area, diagram_area, diff_pane_area, Some(chunks[7]));
+    record_layout_snapshot(messages_area, diagram_area, diff_pane_area, Some(chunks[8]));
 
     let mut chat_scrollbar: Option<NativeScrollbar> = None;
     let margins = if onboarding_welcome {
@@ -3592,13 +3592,13 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     let _input_cursor = input_ui::draw_input(
         frame,
         app,
-        chunks[7],
+        chunks[8],
         user_count + pending_count + 1,
         &mut debug_capture,
     );
 
     if overscroll_height > 0 {
-        input_ui::draw_overscroll_status(frame, app, chunks[8]);
+        input_ui::draw_overscroll_status(frame, app, chunks[7]);
     }
 
     if donut_height > 0 {
@@ -3703,11 +3703,11 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     // Command-suggestion popover: a late overlay pass so the palette floats
     // over existing rows (blank space, pinned footer, or the transcript tail)
     // instead of reserving layout height and shoving everything around.
-    input_ui::draw_command_suggestions_overlay(frame, app, chunks[7]);
+    input_ui::draw_command_suggestions_overlay(frame, app, chunks[8]);
 
     // Ctrl+R reverse prompt-history search overlay (drawn after the command
     // palette so it wins when both could be visible).
-    input_ui::draw_prompt_history_search_overlay(frame, app, chunks[7]);
+    input_ui::draw_prompt_history_search_overlay(frame, app, chunks[8]);
 
     // Observe the rendered messages area for the anchor-stability (smoothness)
     // report. Runs on the final buffer so it sees exactly what the user sees.

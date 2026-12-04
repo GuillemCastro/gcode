@@ -248,12 +248,12 @@ fn overscroll_merges_cloud_machine_with_dir_and_fits_narrow() {
         effort: None,
     };
     let (wide, _) = overscroll_fit_facts(&facts, 80);
-    assert_eq!(text(&wide), "☁ jcode-cloud:~/jcode Opus");
-    let (narrow, fit) = overscroll_fit_facts(&facts, 14);
+    assert_eq!(text(&wide), "☁ jcode-cloud:~/jcode › Opus");
+    let (narrow, fit) = overscroll_fit_facts(&facts, 16);
     assert!(fit);
-    assert_eq!(text(&narrow), "☁ ~/jcode Opus");
-    let (tiny, _) = overscroll_fit_facts(&facts, 12);
-    assert_eq!(text(&tiny), "☁ jcode Opus");
+    assert_eq!(text(&narrow), "☁ ~/jcode › Opus");
+    let (tiny, _) = overscroll_fit_facts(&facts, 14);
+    assert_eq!(text(&tiny), "☁ jcode › Opus");
     let local = OverscrollFacts {
         machine: None,
         ..facts
@@ -275,7 +275,7 @@ fn overscroll_context_shows_small_bar_and_counts_and_compacts_when_narrow() {
         model: Some("Opus".into()),
         effort: None,
     };
-    for width in [16, 40, 200] {
+    for width in [20, 40, 200] {
         let (spans, fits) = overscroll_fit_facts(&facts, width);
         let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
         assert!(fits, "{width}: {text}");

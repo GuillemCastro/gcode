@@ -317,25 +317,31 @@ pub(super) fn send_mode_reserved_width(app: &dyn TuiState) -> usize {
     if icon.is_empty() { 0 } else { icon.len() + 1 }
 }
 
+/// Composer prompt: omp-style `╰─ ` connector that hangs off the session
+/// facts row above the input; its color carries the composer mode.
+const COMPOSER_PROMPT: &str = "╰─ ";
+
 pub(super) fn input_prompt(app: &dyn TuiState) -> (&'static str, Color) {
     if app.login_input_hint().is_some() {
         return (" login> ", accent_color());
     }
     let mode = composer_mode(app.input(), app.is_remote_mode());
     if mode.is_shell() {
-        ("$ ", shell_mode_color())
+        (COMPOSER_PROMPT, shell_mode_color())
     } else if app.is_processing() {
-        ("… ", queued_color())
+        (COMPOSER_PROMPT, queued_color())
     } else if app.active_skill().is_some() {
-        ("» ", accent_color())
+        (COMPOSER_PROMPT, accent_color())
     } else {
-        ("> ", user_color())
+        (COMPOSER_PROMPT, user_color())
     }
 }
 
-pub(crate) fn input_prompt_len(app: &dyn TuiState, next_prompt: usize) -> usize {
+/// Width of the composer prompt. The next prompt number is not drawn in the
+/// composer, so it no longer contributes.
+pub(crate) fn input_prompt_len(app: &dyn TuiState, _next_prompt: usize) -> usize {
     let (prompt_char, _) = input_prompt(app);
-    next_prompt.to_string().chars().count() + prompt_char.chars().count()
+    prompt_char.chars().count()
 }
 
 pub(crate) fn next_input_prompt_number(app: &dyn TuiState) -> usize {
@@ -356,7 +362,7 @@ pub(super) fn wrapped_input_line_count(
         return 1;
     }
 
-    let num_str = next_prompt.to_string();
+    let num_str = String::new();
     let (prompt_char, caret_color) = input_prompt(app);
     let preview = app.voice_composer_preview();
     let (lines, _, _) = wrap_input_text_with_ghost(
@@ -1081,6 +1087,42 @@ pub(super) fn draw_notification(frame: &mut Frame, app: &dyn TuiState, area: Rec
 /// Draw the session status line, pinned directly below the input. Shows the
 /// directory, branch, git status, context usage, access method, provider, and
 /// model, compacting facts step by step as the terminal narrows.
+/// Session facts as a left-aligned breadcrumb followed by a thin rule that
+/// runs to the edge, so the row reads as the top edge of the composer. Shared
+/// by the live frame and the session picker preview so they stay identical.
+fn overscroll_status_line(
+    facts: &OverscrollFacts,
+    width: u16,
+    centered: bool,
+    label: &str,
+) -> Option<Line<'static>> {
+    use unicode_width::UnicodeWidthStr;
+    let label_width = label.width();
+    let budget = (width as usize).saturating_sub(label_width + 4);
+    let (facts_spans, _) = overscroll_fit_facts(facts, budget);
+    if facts_spans.is_empty() {
+        return None;
+    }
+    let mut spans = Vec::new();
+    if !label.is_empty() && width as usize > label_width {
+        spans.push(Span::styled(label.to_string(), Style::default().fg(dim_color())));
+    }
+    spans.extend(facts_spans);
+    if centered {
+        return Some(Line::from(spans).alignment(Alignment::Center));
+    }
+    let used: usize = spans.iter().map(|s| s.content.width()).sum();
+    let rule = (width as usize).saturating_sub(used + 1);
+    if rule > 0 {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(
+            "─".repeat(rule),
+            Style::default().fg(jcode_tui_style::theme::border_color()),
+        ));
+    }
+    Some(Line::from(spans))
+}
+
 pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area: Rect) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -1119,17 +1161,9 @@ pub(super) fn draw_overscroll_status(frame: &mut Frame, app: &dyn TuiState, area
             .map(str::to_string),
     };
 
-    let alignment = if app.centered_mode() {
-        Alignment::Center
-    } else {
-        Alignment::Right
-    };
-    let (spans, _) = overscroll_fit_facts(&facts, area.width as usize);
-    if spans.is_empty() {
-        return;
+    if let Some(line) = overscroll_status_line(&facts, area.width, app.centered_mode(), "") {
+        frame.render_widget(Paragraph::new(line), area);
     }
-    let line = Line::from(spans).alignment(alignment);
-    frame.render_widget(Paragraph::new(line), area);
 }
 
 /// Render only the supplied session facts. Unlike the live adapter this never
@@ -1183,12 +1217,7 @@ pub(crate) fn preview_overscroll_line_for_host(
     } else {
         ""
     };
-    let label_width = unicode_width::UnicodeWidthStr::width(label);
-    let mut spans = overscroll_fit_facts(&facts, (width as usize).saturating_sub(label_width)).0;
-    if !label.is_empty() && width as usize > label_width {
-        spans.insert(0, Span::styled(label, Style::default().fg(dim_color())));
-    }
-    Line::from(spans).alignment(Alignment::Right)
+    overscroll_status_line(&facts, width, false, label).unwrap_or_default()
 }
 
 /// Model name color on the overscroll status line.
@@ -1425,7 +1454,7 @@ fn overscroll_fit_facts(facts: &OverscrollFacts, max_width: usize) -> (Vec<Span<
         let mut out: Vec<Span<'static>> = Vec::new();
         for group in overscroll_fact_spans(facts, levels) {
             if !out.is_empty() {
-                out.push(Span::raw(" "));
+                out.push(Span::styled(" › ", Style::default().fg(dim_color())));
             }
             out.extend(group);
         }

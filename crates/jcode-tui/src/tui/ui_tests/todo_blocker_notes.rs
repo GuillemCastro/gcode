@@ -73,11 +73,11 @@ fn blocker_footer_renders_immediately_above_input() {
         .position(|row| row.contains("composer-marker"))
         .unwrap();
     assert!(
-        rows[input_row - 1].starts_with('✋')
-            && rows[input_row - 1].contains("Needs you · Device check: Connect an iPhone"),
+        rows[input_row - 2].starts_with('✋')
+            && rows[input_row - 2].contains("Needs you · Device check: Connect an iPhone"),
         "{rows:#?}"
     );
-    let blocker_row = &terminal.backend().buffer().content[(input_row - 1) * 120..input_row * 120];
+    let blocker_row = &terminal.backend().buffer().content[(input_row - 2) * 120..(input_row - 1) * 120];
     // The wide glyph's continuation cell carries no style of its own.
     for cell in blocker_row
         .iter()

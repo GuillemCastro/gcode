@@ -241,6 +241,19 @@ pub(super) fn draw(
     let data = selected_info(session, extras);
     let mut transcript = area;
     if transcript.height > 1 {
+        let input_area = Rect {
+            y: transcript.bottom() - 1,
+            height: 1,
+            ..transcript
+        };
+        super::super::ui::input_ui::draw_preview_input(
+            frame,
+            input_area,
+            next_prompt_number(session, extras),
+        );
+        transcript.height -= 1;
+    }
+    if transcript.height > 1 {
         let status_area = Rect {
             y: transcript.y + transcript.height - 1,
             height: 1,
@@ -256,19 +269,6 @@ pub(super) fn draw(
                 ),
             ),
             status_area,
-        );
-        transcript.height -= 1;
-    }
-    if transcript.height > 1 {
-        let input_area = Rect {
-            y: transcript.bottom() - 1,
-            height: 1,
-            ..transcript
-        };
-        super::super::ui::input_ui::draw_preview_input(
-            frame,
-            input_area,
-            next_prompt_number(session, extras),
         );
         transcript.height -= 1;
     }

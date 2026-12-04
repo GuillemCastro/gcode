@@ -253,7 +253,28 @@ impl Palette {
     {
         let mut palette = Self::default();
         let mut errors = Vec::new();
+        let pairs: Vec<(&str, &str)> = pairs.into_iter().collect();
+        // A `preset = "name"` entry is applied first so explicit per-role
+        // entries always override it, regardless of map ordering.
+        for (key, value) in &pairs {
+            if key.trim().eq_ignore_ascii_case("preset") {
+                match preset(value) {
+                    Some(colors) => {
+                        for (role, rgb) in colors {
+                            palette.set(*role, *rgb);
+                        }
+                    }
+                    None => errors.push(format!(
+                        "unknown preset '{value}' (available: {})",
+                        PRESET_NAMES.join(", ")
+                    )),
+                }
+            }
+        }
         for (key, value) in pairs {
+            if key.trim().eq_ignore_ascii_case("preset") {
+                continue;
+            }
             match (Role::from_key(key), parse_hex(value)) {
                 (Some(role), Some(rgb)) => palette.set(role, rgb),
                 (None, _) => errors.push(format!("unknown color role '{key}'")),
@@ -265,6 +286,98 @@ impl Palette {
         }
         (palette, errors)
     }
+}
+
+/// Names accepted by `[display.colors] preset = "..."`.
+pub const PRESET_NAMES: &[&str] = &["tokyo-night", "catppuccin", "gruvbox", "nord"];
+
+/// Built-in named color presets. Each only sets roles it wants to change.
+pub fn preset(name: &str) -> Option<&'static [(Role, (u8, u8, u8))]> {
+    use Role::*;
+    let normalized = name.trim().to_ascii_lowercase().replace(['_', ' '], "-");
+    Some(match normalized.as_str() {
+        "tokyo-night" | "tokyonight" => &[
+            (User, (122, 162, 247)),
+            (Ai, (158, 206, 106)),
+            (Tool, (86, 95, 137)),
+            (FileLink, (125, 207, 255)),
+            (Dim, (65, 72, 104)),
+            (Accent, (187, 154, 247)),
+            (System, (255, 158, 100)),
+            (UserText, (192, 202, 245)),
+            (UserBg, (36, 40, 59)),
+            (AiText, (169, 177, 214)),
+            (HeaderIcon, (125, 207, 255)),
+            (HeaderName, (122, 162, 247)),
+            (Success, (158, 206, 106)),
+            (Warning, (224, 175, 104)),
+            (Error, (247, 118, 142)),
+            (Info, (122, 162, 247)),
+            (Border, (59, 66, 97)),
+            (SelectionBg, (41, 46, 66)),
+        ],
+        "catppuccin" | "catppuccin-mocha" | "mocha" => &[
+            (User, (137, 180, 250)),
+            (Ai, (166, 227, 161)),
+            (Tool, (108, 112, 134)),
+            (FileLink, (116, 199, 236)),
+            (Dim, (88, 91, 112)),
+            (Accent, (203, 166, 247)),
+            (System, (245, 194, 231)),
+            (UserText, (205, 214, 244)),
+            (UserBg, (49, 50, 68)),
+            (AiText, (186, 194, 222)),
+            (HeaderIcon, (148, 226, 213)),
+            (HeaderName, (180, 190, 254)),
+            (Success, (166, 227, 161)),
+            (Warning, (249, 226, 175)),
+            (Error, (243, 139, 168)),
+            (Info, (137, 220, 235)),
+            (Border, (69, 71, 90)),
+            (SelectionBg, (69, 71, 90)),
+        ],
+        "gruvbox" | "gruvbox-dark" => &[
+            (User, (131, 165, 152)),
+            (Ai, (184, 187, 38)),
+            (Tool, (146, 131, 116)),
+            (FileLink, (142, 192, 124)),
+            (Dim, (102, 92, 84)),
+            (Accent, (211, 134, 155)),
+            (System, (254, 128, 25)),
+            (UserText, (235, 219, 178)),
+            (UserBg, (50, 48, 47)),
+            (AiText, (213, 196, 161)),
+            (HeaderIcon, (142, 192, 124)),
+            (HeaderName, (250, 189, 47)),
+            (Success, (184, 187, 38)),
+            (Warning, (250, 189, 47)),
+            (Error, (251, 73, 52)),
+            (Info, (131, 165, 152)),
+            (Border, (80, 73, 69)),
+            (SelectionBg, (60, 56, 54)),
+        ],
+        "nord" => &[
+            (User, (129, 161, 193)),
+            (Ai, (163, 190, 140)),
+            (Tool, (97, 110, 136)),
+            (FileLink, (136, 192, 208)),
+            (Dim, (76, 86, 106)),
+            (Accent, (180, 142, 173)),
+            (System, (208, 135, 112)),
+            (UserText, (236, 239, 244)),
+            (UserBg, (59, 66, 82)),
+            (AiText, (216, 222, 233)),
+            (HeaderIcon, (143, 188, 187)),
+            (HeaderName, (136, 192, 208)),
+            (Success, (163, 190, 140)),
+            (Warning, (235, 203, 139)),
+            (Error, (191, 97, 106)),
+            (Info, (129, 161, 193)),
+            (Border, (76, 86, 106)),
+            (SelectionBg, (67, 76, 94)),
+        ],
+        _ => return None,
+    })
 }
 
 /// Parse `#rrggbb`, `#rgb`, or a bare `rrggbb` hex string.
@@ -448,6 +561,19 @@ pub fn role_for_rendered(color: Color) -> Option<Role> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preset_applies_and_explicit_roles_override_it() {
+        for name in PRESET_NAMES {
+            assert!(preset(name).is_some(), "{name}");
+        }
+        let (palette, errors) = Palette::from_pairs([("error", "#010203"), ("preset", "nord")]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(palette.rgb(Role::Error), (1, 2, 3));
+        assert_eq!(palette.rgb(Role::Ai), (163, 190, 140));
+        let (_, errors) = Palette::from_pairs([("preset", "nope")]);
+        assert_eq!(errors.len(), 1);
+    }
 
     #[test]
     fn every_role_has_a_unique_key_and_roundtrips() {

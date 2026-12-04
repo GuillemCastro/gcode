@@ -1716,9 +1716,11 @@ fn test_preview_is_left_aligned_independently_of_chat_markdown_context() {
                         .collect();
                     for text in ["1› hello", "world"] {
                         let row = rows.iter().find(|row| row.contains(text)).expect(text);
+                        // User prompts carry two columns of inner padding.
+                        let lead = if text.starts_with('1') { "   " } else { " " };
                         assert!(
-                            row.starts_with(&format!(" {text}")),
-                            "preview must use the live one-cell gutter: {row:?}"
+                            row.starts_with(&format!("{lead}{text}")),
+                            "preview must use the live gutter: {row:?}"
                         );
                     }
                     assert!(
